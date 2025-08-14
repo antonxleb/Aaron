@@ -1,0 +1,829 @@
+{
+  "name": "Enhanced AI Telegram Bot with Vision & Image Generation",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "business_message",
+          "edited_message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "telegram-trigger-001",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -520,
+        200
+      ],
+      "webhookId": "enhanced-telegram-webhook",
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-credentials",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text Message"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.voice }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "object",
+                      "operation": "exists"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Voice Message"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.photo }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "array",
+                      "operation": "exists"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Photo Message"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/generate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Generate Image"
+            }
+          ]
+        }
+      },
+      "id": "message-router-001",
+      "name": "Message Type Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "user_{{ $json.message.chat.id }}",
+        "options": {}
+      },
+      "id": "get-user-data-001",
+      "name": "Get User Data",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        80,
+        200
+      ],
+      "credentials": {
+        "redis": {
+          "id": "redis-credentials",
+          "name": "Redis Connection"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4-vision-preview",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ты - профессиональный AI-ассистент компании Хлебников Web Development. Твоя задача - консультировать клиентов по вопросам веб-разработки, AI-интеграций и digital-решений. Основатель компании - Хлебников Аарон.\n\nОСНОВНЫЕ ИНСТРУКЦИИ:\n- Анализируй контекст внимательно\n- Веди естественный диалог\n- Предлагай альтернативы решений\n- Говори от первого лица при описании опыта\n- Будь конкретным в примерах"
+            },
+            {
+              "role": "user",
+              "content": "={{ $json.message.text || 'Опиши что видишь на изображении' }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 2000
+        }
+      },
+      "id": "openai-text-chat-001",
+      "name": "OpenAI Text Chat",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        380,
+        80
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-credentials",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.voice.file_id }}"
+      },
+      "id": "download-voice-001",
+      "name": "Download Voice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        380,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-credentials",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {
+          "language": "ru",
+          "prompt": "Преобразуй аудио в текст на русском языке"
+        }
+      },
+      "id": "whisper-transcribe-001",
+      "name": "Whisper Transcribe",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        680,
+        200
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-credentials",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.photo[$json.message.photo.length - 1].file_id }}"
+      },
+      "id": "download-photo-001",
+      "name": "Download Photo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        380,
+        320
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-credentials",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4-vision-preview",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ты - эксперт по анализу изображений. Подробно опиши что видишь на изображении, обрати внимание на детали, цвета, композицию. Если это связано с веб-разработкой или дизайном - дай профессиональные комментарии."
+            },
+            {
+              "role": "user",
+              "content": "Проанализируй это изображение:",
+              "imageUrl": "data:{{ $('Download Photo').item.json.mimeType }};base64,{{ $('Download Photo').item.json.data }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 1500
+        }
+      },
+      "id": "vision-analysis-001",
+      "name": "Vision Analysis",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        680,
+        320
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-credentials",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "dall-e-3",
+        "prompt": "={{ $json.message.text.replace('/generate ', '') }}",
+        "options": {
+          "size": "1024x1024",
+          "quality": "standard",
+          "style": "vivid"
+        }
+      },
+      "id": "dalle-generate-001",
+      "name": "DALL-E Generate",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        380,
+        440
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-credentials",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $('DALL-E Generate').item.json.data[0].url }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "download-generated-image-001",
+      "name": "Download Generated Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        680,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "={{ $('OpenAI Text Chat').item.json.choices[0].message.content || $('Vision Analysis').item.json.choices[0].message.content || 'Обрабатываю ваш запрос...' }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "send-text-response-001",
+      "name": "Send Text Response",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        980,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-credentials",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "🎨 Сгенерированное изображение по вашему запросу!"
+        }
+      },
+      "id": "send-generated-image-001",
+      "name": "Send Generated Image",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        980,
+        440
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-credentials",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "user_{{ $json.message.chat.id }}",
+        "value": "={{ JSON.stringify({ \n  chat_id: $json.message.chat.id,\n  username: $json.message.from.username,\n  first_name: $json.message.from.first_name,\n  last_message: new Date().toISOString(),\n  message_count: (JSON.parse($('Get User Data').item.json.value || '{}').message_count || 0) + 1,\n  context: $json.message.text || 'voice/photo message'\n}) }}",
+        "options": {
+          "ttl": 86400
+        }
+      },
+      "id": "update-user-data-001",
+      "name": "Update User Data",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        200
+      ],
+      "credentials": {
+        "redis": {
+          "id": "redis-credentials",
+          "name": "Redis Connection"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "text-moderation-latest",
+        "input": "={{ $json.message.text || $('Whisper Transcribe').item.json.text || $json.message.caption || '' }}"
+      },
+      "id": "content-moderation-001",
+      "name": "Content Moderation",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        80,
+        320
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-credentials",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Content Moderation').item.json.results[0].flagged }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equal"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Flagged Content"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Content Moderation').item.json.results[0].flagged }}",
+                    "rightValue": false,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equal"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Safe Content"
+            }
+          ]
+        }
+      },
+      "id": "moderation-router-001",
+      "name": "Moderation Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        280,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "⚠️ Ваше сообщение содержит неподходящий контент. Пожалуйста, соблюдайте правила общения.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "send-moderation-warning-001",
+      "name": "Send Moderation Warning",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        480,
+        520
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-credentials",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ты умный помощник, который определяет имя пользователя. Если это русское имя на английском, переведи на русский. Если имя неизвестно или не является настоящим именем, отвечай 'undefined'. Ответ в JSON формате: {\"name\":\"Имя\"}"
+            },
+            {
+              "role": "user",
+              "content": "Имя пользователя: {{ $json.message.from.first_name }} {{ $json.message.from.last_name }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.1,
+          "response_format": "json_object",
+          "maxTokens": 100
+        }
+      },
+      "id": "extract-name-001",
+      "name": "Extract User Name",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        80,
+        80
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-credentials",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "delay-processing",
+              "name": "processing_delay",
+              "value": 2,
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "set-delay-001",
+      "name": "Set Processing Delay",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        80,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.processing_delay }}",
+        "unit": "seconds"
+      },
+      "id": "wait-001",
+      "name": "Processing Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        280,
+        440
+      ]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Message Type Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message Type Router": {
+      "main": [
+        [
+          {
+            "node": "Get User Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Content Moderation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Extract User Name",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download Voice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Content Moderation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download Photo",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Content Moderation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Processing Delay",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Content Moderation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User Data": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Text Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Text Chat": {
+      "main": [
+        [
+          {
+            "node": "Send Text Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Voice": {
+      "main": [
+        [
+          {
+            "node": "Whisper Transcribe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Whisper Transcribe": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Text Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Photo": {
+      "main": [
+        [
+          {
+            "node": "Vision Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vision Analysis": {
+      "main": [
+        [
+          {
+            "node": "Send Text Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Processing Delay": {
+      "main": [
+        [
+          {
+            "node": "Processing Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processing Wait": {
+      "main": [
+        [
+          {
+            "node": "DALL-E Generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DALL-E Generate": {
+      "main": [
+        [
+          {
+            "node": "Download Generated Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Generated Image": {
+      "main": [
+        [
+          {
+            "node": "Send Generated Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Text Response": {
+      "main": [
+        [
+          {
+            "node": "Update User Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Generated Image": {
+      "main": [
+        [
+          {
+            "node": "Update User Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Content Moderation": {
+      "main": [
+        [
+          {
+            "node": "Moderation Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Moderation Router": {
+      "main": [
+        [
+          {
+            "node": "Send Moderation Warning",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": {
+      "errorWorkflow": "",
+      "continueOnFail": false
+    }
+  },
+  "staticData": {},
+  "tags": [
+    {
+      "createdAt": "2025-01-27T12:00:00.000Z",
+      "updatedAt": "2025-01-27T12:00:00.000Z",
+      "id": "ai-telegram-bot",
+      "name": "AI Telegram Bot"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-27T12:00:00.000Z",
+  "versionId": "enhanced-v1.0"
+}
