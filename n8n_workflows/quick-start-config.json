@@ -1,0 +1,259 @@
+{
+  "name": "Quick Start Configuration",
+  "description": "Быстрая настройка для запуска AI Telegram бота с распознаванием изображений и генерацией картинок",
+  "version": "1.0",
+  "required_credentials": {
+    "telegram_bot": {
+      "name": "Telegram Bot API",
+      "type": "telegramApi",
+      "required_fields": {
+        "accessToken": "Токен бота от @BotFather (например: 123456789:ABCDEF...)"
+      },
+      "setup_instructions": [
+        "1. Откройте @BotFather в Telegram",
+        "2. Отправьте /newbot и следуйте инструкциям",
+        "3. Получите токен и вставьте в поле accessToken",
+        "4. Настройте webhook: /setwebhook"
+      ]
+    },
+    "openai_api": {
+      "name": "OpenAI API",
+      "type": "openAiApi",
+      "required_fields": {
+        "apiKey": "Ключ API OpenAI (sk-...)"
+      },
+      "required_models": [
+        "gpt-4 или gpt-4o (для чата)",
+        "gpt-4-vision-preview (для анализа изображений)",
+        "dall-e-3 (для генерации изображений)",
+        "whisper-1 (для транскрипции)"
+      ],
+      "setup_instructions": [
+        "1. Зарегистрируйтесь на https://platform.openai.com",
+        "2. Перейдите в API Keys",
+        "3. Создайте новый ключ",
+        "4. Убедитесь в наличии кредитов на балансе",
+        "5. Проверьте доступ к нужным моделям"
+      ]
+    },
+    "redis_store": {
+      "name": "Redis (для персонального чата)",
+      "type": "redis",
+      "required_fields": {
+        "host": "Хост Redis сервера",
+        "port": "Порт (обычно 6379)",
+        "password": "Пароль (если требуется)"
+      },
+      "optional": true,
+      "note": "Требуется только для personal_chat_workflow.json"
+    }
+  },
+  "environment_variables": {
+    "TELEGRAM_BOT_TOKEN": "Токен вашего Telegram бота",
+    "OPENAI_API_KEY": "Ключ API OpenAI",
+    "REDIS_URL": "URL подключения к Redis (опционально)",
+    "BOT_USERNAME": "Имя пользователя бота (без @)",
+    "WEBHOOK_URL": "URL для webhook (если используется)"
+  },
+  "deployment_steps": [
+    {
+      "step": 1,
+      "title": "Подготовка n8n",
+      "actions": [
+        "Установите n8n: npm install -g n8n",
+        "Запустите n8n: n8n start",
+        "Откройте веб-интерфейс: http://localhost:5678"
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Импорт Workflow",
+      "actions": [
+        "Скопируйте содержимое enhanced_telegram_ai_workflow.json",
+        "В n8n нажмите 'Import from JSON'",
+        "Вставьте JSON и нажмите 'Import'",
+        "Повторите для personal_chat_workflow.json (опционально)"
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Настройка Credentials",
+      "actions": [
+        "Перейдите в раздел Credentials",
+        "Добавьте Telegram Bot API credentials",
+        "Добавьте OpenAI API credentials",
+        "Добавьте Redis credentials (для персонального чата)"
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Активация Workflow",
+      "actions": [
+        "Откройте импортированный workflow",
+        "Назначьте credentials всем узлам",
+        "Активируйте workflow (переключатель в правом верхнем углу)",
+        "Проверьте статус Telegram Trigger"
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Тестирование",
+      "actions": [
+        "Найдите своего бота в Telegram",
+        "Отправьте /start",
+        "Протестируйте различные типы сообщений:",
+        "  • Текст: 'Привет!'",
+        "  • Изображение: отправьте фото",
+        "  • Голос: запишите голосовое сообщение",
+        "  • Генерация: '/generate красивый пейзаж'"
+      ]
+    }
+  ],
+  "testing_scenarios": [
+    {
+      "scenario": "Базовое общение",
+      "test_cases": [
+        {
+          "input": "/start",
+          "expected": "Приветственное сообщение с инструкциями"
+        },
+        {
+          "input": "Привет, как дела?",
+          "expected": "Дружелюбный ответ от AI-ассистента"
+        },
+        {
+          "input": "/help",
+          "expected": "Список доступных команд и возможностей"
+        }
+      ]
+    },
+    {
+      "scenario": "Анализ изображений",
+      "test_cases": [
+        {
+          "input": "[отправить фото пейзажа]",
+          "expected": "Детальный анализ изображения с описанием композиции, цветов, настроения"
+        },
+        {
+          "input": "[отправить скриншот веб-сайта]",
+          "expected": "Профессиональный анализ UI/UX, предложения по улучшению"
+        }
+      ]
+    },
+    {
+      "scenario": "Генерация изображений",
+      "test_cases": [
+        {
+          "input": "/generate красивый закат над морем",
+          "expected": "Сгенерированное изображение заката с подписью"
+        },
+        {
+          "input": "/generate футуристический город",
+          "expected": "Изображение футуристического города с деталями промпта"
+        }
+      ]
+    },
+    {
+      "scenario": "Голосовые сообщения",
+      "test_cases": [
+        {
+          "input": "[голосовое: 'Расскажи про веб-разработку']",
+          "expected": "Транскрипция + детальный ответ про веб-разработку"
+        }
+      ]
+    }
+  ],
+  "performance_optimization": {
+    "recommendations": [
+      "Используйте Redis для кэширования частых запросов",
+      "Настройте rate limiting для предотвращения спама",
+      "Оптимизируйте размер изображений для быстрой обработки",
+      "Используйте асинхронную обработку для длительных операций",
+      "Мониторьте использование API для контроля расходов"
+    ],
+    "resource_limits": {
+      "openai_requests_per_minute": 60,
+      "telegram_messages_per_second": 30,
+      "image_generation_per_hour": 50,
+      "max_image_size_mb": 20
+    }
+  },
+  "monitoring": {
+    "key_metrics": [
+      "Количество обработанных сообщений",
+      "Время ответа на запросы",
+      "Частота ошибок API",
+      "Использование кредитов OpenAI",
+      "Популярные команды и функции"
+    ],
+    "alerting": [
+      "Высокий уровень ошибок (>5%)",
+      "Медленные ответы (>10 секунд)",
+      "Низкий баланс OpenAI (<$10)",
+      "Недоступность Redis",
+      "Проблемы с Telegram webhook"
+    ]
+  },
+  "security": {
+    "best_practices": [
+      "Никогда не публикуйте API ключи в коде",
+      "Используйте environment variables для секретов",
+      "Регулярно ротируйте API ключи",
+      "Мониторьте подозрительную активность",
+      "Ограничьте доступ к боту (whitelist пользователей)",
+      "Включите модерацию контента"
+    ],
+    "access_control": {
+      "admin_users": [],
+      "allowed_chat_ids": [],
+      "blocked_users": [],
+      "rate_limits": {
+        "messages_per_minute": 20,
+        "images_per_hour": 10
+      }
+    }
+  },
+  "troubleshooting": {
+    "common_issues": [
+      {
+        "problem": "Бот не отвечает на сообщения",
+        "solutions": [
+          "Проверьте активацию workflow в n8n",
+          "Убедитесь, что Telegram webhook настроен",
+          "Проверьте валидность Bot Token",
+          "Проверьте логи n8n на наличие ошибок"
+        ]
+      },
+      {
+        "problem": "Ошибки OpenAI API",
+        "solutions": [
+          "Проверьте баланс аккаунта OpenAI",
+          "Убедитесь в правильности API ключа",
+          "Проверьте доступ к используемым моделям",
+          "Снизьте частоту запросов при превышении лимитов"
+        ]
+      },
+      {
+        "problem": "Медленная обработка изображений",
+        "solutions": [
+          "Уменьшите размер загружаемых изображений",
+          "Используйте качество 'standard' вместо 'hd' для DALL-E",
+          "Добавьте таймауты для длительных операций",
+          "Кэшируйте результаты анализа похожих изображений"
+        ]
+      }
+    ]
+  },
+  "examples": {
+    "custom_prompts": {
+      "business_consultant": "Ты - эксперт по бизнес-консультированию. Анализируй бизнес-задачи и предлагай конкретные решения.",
+      "design_critic": "Ты - профессиональный дизайнер. Оценивай визуальные материалы с точки зрения композиции, типографики и UX.",
+      "technical_mentor": "Ты - senior разработчик. Помогай с техническими вопросами и code review."
+    },
+    "advanced_image_prompts": {
+      "logo_design": "/generate минималистичный логотип для IT компании, современный стиль, синие тона",
+      "web_mockup": "/generate макет современного веб-сайта, clean design, белый фон",
+      "illustration": "/generate векторная иллюстрация для блога о технологиях, flat design"
+    }
+  }
+}
