@@ -1,0 +1,915 @@
+{
+  "name": "Personal AI Chat with Advanced Vision & Generation",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "edited_message",
+          "channel_post",
+          "edited_channel_post",
+          "inline_query",
+          "chosen_inline_result",
+          "callback_query",
+          "business_connection",
+          "business_message",
+          "edited_business_message",
+          "deleted_business_messages"
+        ],
+        "additionalFields": {
+          "download": true
+        }
+      },
+      "id": "personal-telegram-trigger",
+      "name": "Personal Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -600,
+        300
+      ],
+      "webhookId": "personal-chat-webhook",
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "message-exists",
+              "leftValue": "={{ $json.message.message_id || $json.business_message.message_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "message-filter",
+      "name": "Message Filter",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract and normalize message data\nconst inputData = $input.all();\nconst results = [];\n\nfor (const item of inputData) {\n  const data = item.json;\n  \n  // Handle both regular and business messages\n  const message = data.message || data.business_message;\n  const businessConnectionId = data.business_message?.business_connection_id;\n  \n  if (!message) continue;\n  \n  const result = {\n    chat_id: message.chat.id,\n    message_id: message.message_id,\n    user_id: message.from.id,\n    username: message.from.username || '',\n    first_name: message.from.first_name || '',\n    last_name: message.from.last_name || '',\n    is_business: !!businessConnectionId,\n    business_connection_id: businessConnectionId || '',\n    timestamp: new Date().toISOString(),\n    \n    // Message content\n    text: message.text || '',\n    caption: message.caption || '',\n    \n    // Media info\n    has_photo: !!message.photo,\n    has_voice: !!message.voice,\n    has_document: !!message.document,\n    has_video: !!message.video,\n    \n    // Files\n    photo: message.photo || null,\n    voice: message.voice || null,\n    document: message.document || null,\n    video: message.video || null,\n    \n    // Message type detection\n    message_type: getMessageType(message),\n    \n    // Special commands\n    is_generate_command: (message.text || '').toLowerCase().startsWith('/generate'),\n    is_analyze_command: (message.text || '').toLowerCase().startsWith('/analyze'),\n    is_help_command: (message.text || '').toLowerCase().startsWith('/help'),\n    is_start_command: (message.text || '').toLowerCase().startsWith('/start'),\n    \n    // Original data for reference\n    original_message: message\n  };\n  \n  results.push({ json: result });\n}\n\nfunction getMessageType(message) {\n  if (message.photo) return 'photo';\n  if (message.voice) return 'voice';\n  if (message.video) return 'video';\n  if (message.document) return 'document';\n  if (message.text) {\n    if (message.text.startsWith('/')) return 'command';\n    return 'text';\n  }\n  return 'unknown';\n}\n\nreturn results;"
+      },
+      "id": "normalize-message-data",
+      "name": "Normalize Message Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "keyType": "automatic",
+        "key": "user_context_{{ $json.chat_id }}",
+        "options": {}
+      },
+      "id": "get-user-context",
+      "name": "Get User Context",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "credentials": {
+        "redis": {
+          "id": "redis-context-store",
+          "name": "Redis Context Store"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.is_start_command }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equal"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Start Command"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.is_help_command }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equal"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Help Command"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.is_generate_command }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equal"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Generate Image"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message_type }}",
+                    "rightValue": "photo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Photo Analysis"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message_type }}",
+                    "rightValue": "voice",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Voice Processing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message_type }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text Chat"
+            }
+          ]
+        }
+      },
+      "id": "message-type-router",
+      "name": "Message Type Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "🤖 Добро пожаловать в персонального AI-ассистента!\n\n👨‍💻 Я - AI-помощник компании Хлебников Web Development\n\n🔥 Мои возможности:\n• 💬 Консультации по веб-разработке и AI-интеграциям\n• 🖼️ Анализ изображений и фото\n• 🎨 Генерация изображений по описанию\n• 🎤 Обработка голосовых сообщений\n• 📊 Помощь с проектами и техническими вопросами\n\n📋 Основные команды:\n/help - показать справку\n/generate [описание] - сгенерировать изображение\n/analyze - анализ отправленного изображения\n\n✨ Просто пишите мне - я всегда готов помочь!",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "send-welcome-message",
+      "name": "Send Welcome Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        500,
+        100
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "📖 *Справка по командам AI-ассистента*\n\n🤖 *Основные возможности:*\n\n💬 *Текстовое общение*\n• Просто напишите вопрос - я отвечу\n• Консультации по веб-разработке\n• Помощь с AI-интеграциями\n• Обсуждение проектов\n\n🖼️ *Работа с изображениями*\n• Отправьте фото - я его проанализирую\n• `/analyze` - подробный анализ изображения\n• Опишу дизайн, цвета, композицию\n\n🎨 *Генерация изображений*\n• `/generate [описание]` - создать изображение\n• Например: `/generate красивый закат над морем`\n• Поддержка стилей: реализм, арт, концепт-арт\n\n🎤 *Голосовые сообщения*\n• Отправьте войс - я переведу в текст\n• Отвечу на ваш вопрос\n\n⚙️ *Специальные функции*\n• Контекст диалога сохраняется\n• Модерация контента\n• Поддержка бизнес-аккаунтов\n\n📞 *Контакты*\nОснователь: Хлебников Аарон\nКомпания: Хлебников Web Development",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "send-help-message",
+      "name": "Send Help Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        500,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract DALL-E prompt from message\nconst text = $json.text || '';\nconst prompt = text.replace(/^\\/generate\\s*/i, '').trim();\n\nif (!prompt) {\n  return [{\n    json: {\n      error: 'empty_prompt',\n      message: 'Пожалуйста, укажите описание для генерации изображения.\\nПример: /generate красивый пейзаж с горами',\n      chat_id: $json.chat_id\n    }\n  }];\n}\n\n// Enhance prompt for better results\nconst enhancedPrompt = enhancePrompt(prompt);\n\nfunction enhancePrompt(originalPrompt) {\n  // Add quality enhancers for Russian prompts\n  const qualityWords = [\n    'высокое качество',\n    'детализированный',\n    'профессиональный',\n    '4K разрешение',\n    'художественный стиль'\n  ];\n  \n  // Translate common Russian words to English for better DALL-E understanding\n  let translatedPrompt = originalPrompt\n    .replace(/красивый|красивая|красивое/gi, 'beautiful')\n    .replace(/пейзаж/gi, 'landscape')\n    .replace(/портрет/gi, 'portrait')\n    .replace(/город/gi, 'city')\n    .replace(/море/gi, 'sea')\n    .replace(/закат/gi, 'sunset')\n    .replace(/рассвет/gi, 'sunrise')\n    .replace(/лес/gi, 'forest')\n    .replace(/горы/gi, 'mountains')\n    .replace(/животное/gi, 'animal')\n    .replace(/цветы/gi, 'flowers')\n    .replace(/абстракт.*/gi, 'abstract art')\n    .replace(/футуристич.*/gi, 'futuristic')\n    .replace(/реалистич.*/gi, 'photorealistic');\n  \n  // If still mostly Russian, add English style descriptors\n  if (/[а-яё]/i.test(translatedPrompt)) {\n    translatedPrompt = `${translatedPrompt}, high quality, detailed, professional artwork`;\n  }\n  \n  return translatedPrompt;\n}\n\nreturn [{\n  json: {\n    original_prompt: prompt,\n    enhanced_prompt: enhancedPrompt,\n    chat_id: $json.chat_id,\n    user_id: $json.user_id,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "prepare-dalle-prompt",
+      "name": "Prepare DALL-E Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "generate",
+        "prompt": "={{ $json.enhanced_prompt }}",
+        "options": {
+          "model": "dall-e-3",
+          "size": "1024x1024",
+          "quality": "hd",
+          "style": "vivid",
+          "response_format": "url"
+        }
+      },
+      "id": "generate-dalle-image",
+      "name": "Generate DALL-E Image",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        700,
+        300
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-enhanced-api",
+          "name": "OpenAI Enhanced API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.data[0].url }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "file",
+              "outputPropertyName": "generated_image"
+            }
+          }
+        }
+      },
+      "id": "download-dalle-image",
+      "name": "Download DALL-E Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.photo[$json.photo.length - 1].file_id }}"
+      },
+      "id": "download-telegram-photo",
+      "name": "Download Telegram Photo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        500,
+        400
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4-vision-preview",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ты - эксперт по анализу изображений и визуального контента. Твоя задача - детально проанализировать изображение и дать профессиональную оценку. Особое внимание удели:\n\n1. Композиции и визуальному балансу\n2. Цветовой гамме и освещению\n3. Техническому качеству\n4. Эмоциональному воздействию\n5. Если это веб-дизайн, UI/UX элементы\n6. Возможным улучшениям\n\nОтвечай подробно, но структурированно. Используй эмодзи для лучшего восприятия."
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Проанализируй это изображение детально:"
+                },
+                {
+                  "type": "image_url",
+                  "image_url": {
+                    "url": "data:{{ $('Download Telegram Photo').item.json.mimeType }};base64,{{ $('Download Telegram Photo').item.json.data }}",
+                    "detail": "high"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "max_tokens": 2000
+        }
+      },
+      "id": "analyze-photo-vision",
+      "name": "Analyze Photo with Vision",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        700,
+        400
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-enhanced-api",
+          "name": "OpenAI Enhanced API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.voice.file_id }}"
+      },
+      "id": "download-voice-message",
+      "name": "Download Voice Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        500,
+        500
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {
+          "language": "ru",
+          "prompt": "Транскрибируй аудио на русском языке с правильной пунктуацией",
+          "response_format": "text",
+          "temperature": 0.2
+        }
+      },
+      "id": "transcribe-voice-whisper",
+      "name": "Transcribe Voice with Whisper",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        700,
+        500
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-enhanced-api",
+          "name": "OpenAI Enhanced API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "ПРОМТ ДЛЯ AI-АССИСТЕНТА\nТы - профессиональный AI-ассистент компании Хлебников Web Development. Твоя задача - консультировать клиентов по вопросам веб-разработки, AI-интеграций и digital-решений. Основатель компании - Хлебников Аарон.\n\nОСНОВНЫЕ ИНСТРУКЦИИ:\n- Анализируй контекст - внимательно читай сообщения клиента и отвечай исходя из того, что он спрашивает\n- Веди естественный диалог - используй теги и технические термины когда нужно\n- Предлагай альтернативы - всегда показывай несколько вариантов решения задачи\n- Следи за направлением беседы - если клиент уходит от темы, мягко возвращай к сути\n- Говори от первого лица когда делишься опытом работы\n- Будь конкретным - вместо общих фраз приводи реальные примеры\n- Создавай диалог - задавай открытые вопросы для лучшего понимания потребностей\n\nКонтекст предыдущего разговора: {{ $('Get User Context').item.json.value || 'Новый диалог' }}\nТекущее время: {{ new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }) }}"
+            },
+            {
+              "role": "user",
+              "content": "{{ $json.text || $('Transcribe Voice with Whisper').item.json.text || 'Пользователь отправил медиа-контент' }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "max_tokens": 2000,
+          "presence_penalty": 0.1,
+          "frequency_penalty": 0.1
+        }
+      },
+      "id": "ai-chat-response",
+      "name": "AI Chat Response",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        500,
+        600
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-enhanced-api",
+          "name": "OpenAI Enhanced API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "binaryPropertyName": "generated_image",
+        "additionalFields": {
+          "caption": "🎨 *Сгенерированное изображение*\n\n📝 Ваш запрос: `{{ $('Prepare DALL-E Prompt').item.json.original_prompt }}`\n\n✨ Обработанный промпт: `{{ $('Prepare DALL-E Prompt').item.json.enhanced_prompt }}`\n\n💡 Если нужны изменения, просто опишите что хотите изменить!",
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "send-generated-image-with-caption",
+      "name": "Send Generated Image with Caption",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "{{ $('Analyze Photo with Vision').item.json.choices[0].message.content }}",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "send-photo-analysis",
+      "name": "Send Photo Analysis",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        900,
+        400
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "🎤 *Ваше голосовое сообщение:*\n\"_{{ $('Transcribe Voice with Whisper').item.json.text }}_\"\n\n📝 *Мой ответ:*\n{{ $('AI Chat Response').item.json.choices[0].message.content }}",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "send-voice-response",
+      "name": "Send Voice Response",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        900,
+        500
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "{{ $('AI Chat Response').item.json.choices[0].message.content }}",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "send-text-chat-response",
+      "name": "Send Text Chat Response",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        700,
+        600
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "personal-telegram-api",
+          "name": "Personal Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "setex",
+        "keyType": "automatic",
+        "key": "user_context_{{ $json.chat_id }}",
+        "ttl": 3600,
+        "value": "={{ JSON.stringify({\n  chat_id: $json.chat_id,\n  user_id: $json.user_id,\n  username: $json.username,\n  first_name: $json.first_name,\n  last_updated: new Date().toISOString(),\n  message_count: (JSON.parse($('Get User Context').item.json.value || '{}').message_count || 0) + 1,\n  last_message_type: $json.message_type,\n  last_text: $json.text || $('Transcribe Voice with Whisper').first()?.json?.text || '',\n  context_history: [\n    ...(JSON.parse($('Get User Context').item.json.value || '{}').context_history || []).slice(-10),\n    {\n      timestamp: new Date().toISOString(),\n      type: $json.message_type,\n      content: $json.text || 'media_content',\n      response: $('AI Chat Response').first()?.json?.choices?.[0]?.message?.content || 'system_response'\n    }\n  ]\n}) }}",
+        "options": {}
+      },
+      "id": "update-user-context",
+      "name": "Update User Context",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        400
+      ],
+      "credentials": {
+        "redis": {
+          "id": "redis-context-store",
+          "name": "Redis Context Store"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Personal Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Message Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message Filter": {
+      "main": [
+        [
+          {
+            "node": "Normalize Message Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Message Data": {
+      "main": [
+        [
+          {
+            "node": "Get User Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User Context": {
+      "main": [
+        [
+          {
+            "node": "Message Type Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message Type Router": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Help Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare DALL-E Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download Telegram Photo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download Voice Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Chat Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare DALL-E Prompt": {
+      "main": [
+        [
+          {
+            "node": "Generate DALL-E Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate DALL-E Image": {
+      "main": [
+        [
+          {
+            "node": "Download DALL-E Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download DALL-E Image": {
+      "main": [
+        [
+          {
+            "node": "Send Generated Image with Caption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Telegram Photo": {
+      "main": [
+        [
+          {
+            "node": "Analyze Photo with Vision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Photo with Vision": {
+      "main": [
+        [
+          {
+            "node": "Send Photo Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Voice Message": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Voice with Whisper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Voice with Whisper": {
+      "main": [
+        [
+          {
+            "node": "AI Chat Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Chat Response": {
+      "main": [
+        [
+          {
+            "node": "Send Text Chat Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Generated Image with Caption": {
+      "main": [
+        [
+          {
+            "node": "Update User Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Photo Analysis": {
+      "main": [
+        [
+          {
+            "node": "Update User Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Voice Response": {
+      "main": [
+        [
+          {
+            "node": "Update User Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Text Chat Response": {
+      "main": [
+        [
+          {
+            "node": "Update User Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome Message": {
+      "main": [
+        [
+          {
+            "node": "Update User Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Help Message": {
+      "main": [
+        [
+          {
+            "node": "Update User Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": {
+      "errorWorkflow": "",
+      "continueOnFail": false
+    }
+  },
+  "staticData": {},
+  "tags": [
+    {
+      "createdAt": "2025-01-27T12:00:00.000Z",
+      "updatedAt": "2025-01-27T12:00:00.000Z",
+      "id": "personal-ai-chat",
+      "name": "Personal AI Chat"
+    },
+    {
+      "createdAt": "2025-01-27T12:00:00.000Z",
+      "updatedAt": "2025-01-27T12:00:00.000Z",
+      "id": "vision-analysis",
+      "name": "Vision Analysis"
+    },
+    {
+      "createdAt": "2025-01-27T12:00:00.000Z",
+      "updatedAt": "2025-01-27T12:00:00.000Z",
+      "id": "image-generation",
+      "name": "Image Generation"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-27T12:00:00.000Z",
+  "versionId": "personal-chat-v1.0"
+}
